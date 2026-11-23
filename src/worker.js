@@ -316,6 +316,7 @@ async function createList(request, env) {
   if (event_type !== 'christmas' && !event_name) return fail(400, 'Indiquez le nom de la personne ou de l’événement.');
   if (event_type === 'wedding' && !event_second_name) return fail(400, 'Indiquez les deux noms pour le mariage.');
   if (event_date && !validDate(event_date)) return fail(400, 'Date de l’événement invalide.');
+  if (event_date && event_date < new Date(Date.now() - 86400000).toISOString().slice(0, 10)) return fail(400, 'La date de l’événement ne peut pas être passée.');
   const year = new Date().getFullYear();
   const title = event_type === 'christmas' ? `Noël ${year}` : event_type === 'birthday' ? `Anniversaire de ${event_name}` : event_type === 'wedding' ? `Mariage de ${event_name} et ${event_second_name}` : event_type === 'birth' ? `Naissance de ${event_name}` : event_type === 'baptism' ? `Baptême de ${event_name}` : event_name;
   if (!title) return fail(400, 'Donnez un nom à votre liste.');

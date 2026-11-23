@@ -289,7 +289,7 @@ function home() {
       h('label', { class: 'fld' }, h('span', null, 'Nom de la deuxième personne'), h('input', { name: 'event_second_name', required: true, maxlength: 80, placeholder: 'Prénom' })));
     if (type === 'birth' || type === 'baptism') details.append(h('label', { class: 'fld' }, h('span', null, type === 'birth' ? 'Naissance de' : 'Baptême de'), h('input', { name: 'event_name', required: true, maxlength: 100, placeholder: 'Prénom ou nom' })));
     if (type === 'custom') details.append(h('label', { class: 'fld' }, h('span', null, 'Nom de votre événement'), h('input', { name: 'event_name', required: true, maxlength: 120, placeholder: 'Ex. : Pendaison de crémaillère' })));
-    if (type !== 'christmas') details.append(h('label', { class: 'fld' }, h('span', null, 'Date de l’événement (facultative)'), h('input', { name: 'event_date', type: 'date' }), h('small', null, 'Vous pourrez la renseigner ou la modifier plus tard.')));
+    if (type !== 'christmas') details.append(h('label', { class: 'fld' }, h('span', null, 'Date de l’événement (facultative)'), h('input', { name: 'event_date', type: 'date', min: (() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })() }), h('small', null, 'Vous pourrez la renseigner ou la modifier plus tard.')));
     else details.append(h('p', { class: 'event-hint' }, 'La période de Noël est automatiquement définie. Aucune date à saisir.'));
   };
   Object.entries(EVENTS).forEach(([key, ev]) => {
