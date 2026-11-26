@@ -523,6 +523,7 @@ async function admin(token) {
       h('p', null, list.status === 'closed' ? 'Liste clôturée : plus aucune réservation possible.' : 'Gérez vos cadeaux et partagez le lien avec vos proches.'),
       progress(summary.units_reserved, summary.units_wanted))),
     h('main', { class: 'wrap admin' },
+      h('div', { class: 'notice' }, h('b', null, 'Important : '), 'copiez votre lien privé de gestion, en bas de cette page, et gardez-le. Il est seul à permettre de retrouver et modifier cette liste.'),
       h('section', { class: 'card' }, h('h2', null, 'Partager la liste'),
         h('p', null, 'C’est CE lien qu’il faut envoyer à vos proches.'),
         h('div', { class: 'linkbox' },
