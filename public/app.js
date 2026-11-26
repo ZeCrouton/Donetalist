@@ -74,15 +74,15 @@ async function copyNote(title, url) {
   if (/iPhone|iPad/.test(navigator.userAgent)) setTimeout(() => { location.href = 'mobilenotes://'; }, 900);
 }
 
-// Boutons pour s'envoyer le lien d'administration (messagerie, WhatsApp, SMS, note, partage du téléphone).
+// Boutons pour garder le lien d'administration (messagerie, WhatsApp, SMS, note, partage du téléphone).
 function sendAdminLink(title, url) {
-  const msg = `Mon lien d’administration Donetalist pour « ${title} ». Gardez-le : il permet de modifier la liste depuis n’importe quel appareil.`;
+  const msg = `Mon lien PRIVÉ de gestion Donetalist pour « ${title} ». Ne pas le transférer : il permet de modifier et supprimer la liste.`;
   return h('div', { class: 'row' },
-    h('a', { class: 'btn small', href: 'mailto:?subject=' + encodeURIComponent('Mon lien Donetalist : ' + title) + '&body=' + encodeURIComponent(msg + '\n' + url) }, 'M’envoyer par e-mail'),
+    h('a', { class: 'btn ghost small', href: 'mailto:?subject=' + encodeURIComponent('PRIVÉ, ne pas transférer : ' + title) + '&body=' + encodeURIComponent(msg + '\n' + url) }, 'M’envoyer par e-mail'),
     h('a', { class: 'btn ghost small', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(msg + ' ' + url) }, 'WhatsApp'),
     h('a', { class: 'btn ghost small', href: 'sms:?&body=' + encodeURIComponent(msg + ' ' + url) }, 'SMS'),
     h('button', { class: 'btn ghost small', type: 'button', onclick: () => copyNote(title, url) }, 'Dans une note'),
-    h('button', { class: 'btn ghost small', type: 'button', onclick: () => copy(url) }, 'Copier'),
+    h('button', { class: 'btn ghost small', type: 'button', onclick: () => { if (confirm('Ce lien est PRIVÉ : ne l’envoyez à personne. Pour vos proches, utilisez « Partager la liste ». Copier quand même ?')) copy(url); } }, 'Copier'),
     navigator.share ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => navigator.share({ title, text: msg, url }).catch(() => {}) }, 'Autres applications') : null);
 }
 
@@ -91,6 +91,7 @@ function openByLink(value) {
   const v = String(value || '').trim();
   const m = v.match(/#\/(l|a)\/([\w-]{20,})/) || v.match(/^()([\w-]{20,})$/);
   if (!m) return false;
+  if (m[1] !== 'l') state.trusted = m[2];
   location.hash = `#/${m[1] || 'a'}/${m[2]}`;
   return true;
 }
@@ -240,7 +241,7 @@ function progress(done, total) {
 }
 
 // ---------- Routage ----------
-const state = { adminToken: null, reveal: false, just: null, filter: null };
+const state = { adminToken: null, reveal: false, just: null, filter: null, trusted: null };
 
 async function route() {
   const m = location.hash.match(/^#\/(l|a)\/([\w-]{20,})$/);
@@ -341,8 +342,18 @@ function home() {
       h('section', { class: 'mine' }, h('h2', null, 'Retrouver une liste'),
         h('p', { class: 'muted' }, 'Vous avez déjà créé une liste, sur un autre appareil par exemple ? Collez ici son lien d’administration pour la retrouver et la gérer.'),
         openForm),
-      mine.length ? h('section', { class: 'mine' }, h('h2', null, 'Mes listes'), h('ul', null, mine.map((l) => h('li', null, h('span', null, l.title), h('a', { class: 'btn ghost small', href: `#/a/${l.admin}` }, 'Gérer'))))) : null));
+      mine.length ? h('section', { class: 'mine' }, h('h2', null, 'Mes listes'), h('ul', null, mine.map((l) => h('li', null, h('span', null, l.title), h('div', { class: 'row' },
+        h('a', { class: 'btn ghost small', href: `#/a/${l.admin}` }, 'Gérer'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => forgetList(l) }, 'Retirer')))))) : null));
   pruneDeadLists(mine);
+}
+
+// Oublie une liste sur cet appareil seulement (rien n'est supprimé sur le serveur).
+function forgetList(l) {
+  if (!confirm(`Retirer « ${l.title} » de cet appareil ? La liste n’est PAS supprimée. Pour la gérer à nouveau, il faudra son lien privé.`)) return;
+  store.set('noel.lists', store.get('noel.lists', []).filter((x) => x.admin !== l.admin));
+  if (state.trusted === l.admin) state.trusted = null;
+  home();
 }
 
 // Retire de « Mes listes » celles qui n'existent plus sur le serveur (supprimées depuis un autre appareil).
@@ -468,6 +479,7 @@ async function admin(token) {
   document.title = `Gérer – ${list.title}`;
   // Liste ouverte depuis un lien sur un autre appareil : on la mémorise ici dans « Mes listes ».
   const known = store.get('noel.lists', []);
+  if (!known.some((l) => l.admin === token) && state.trusted !== token) return adminGate(token, list);
   if (!known.some((l) => l.admin === token)) store.set('noel.lists', [{ title: list.title, admin: token, share: list.share_token }, ...known]);
   const link = shareUrl(list.share_token);
   const msg = `Voici ma liste de cadeaux pour ${list.title}. Vous pouvez y réserver un cadeau sans créer de compte :`;
@@ -511,11 +523,8 @@ async function admin(token) {
       h('p', null, list.status === 'closed' ? 'Liste clôturée : plus aucune réservation possible.' : 'Gérez vos cadeaux et partagez le lien avec vos proches.'),
       progress(summary.units_reserved, summary.units_wanted))),
     h('main', { class: 'wrap admin' },
-      h('div', { class: 'notice' },
-        h('b', null, 'Gardez votre lien d’administration. '),
-        'C’est le seul moyen de retrouver et modifier cette liste, notamment depuis un autre téléphone ou ordinateur. Envoyez-le-vous maintenant :',
-        sendAdminLink(list.title, adminUrl(token))),
       h('section', { class: 'card' }, h('h2', null, 'Partager la liste'),
+        h('p', null, 'C’est CE lien qu’il faut envoyer à vos proches.'),
         h('div', { class: 'linkbox' },
           h('input', { readonly: true, value: link, 'aria-label': 'Lien de partage', onfocus: (e) => e.target.select() }),
           h('button', { class: 'btn', onclick: () => copy(link) }, 'Copier le lien')),
@@ -559,11 +568,22 @@ async function admin(token) {
             location.hash = '#/';
           } catch (e) { toast(e.message); }
         } }, 'Supprimer définitivement la liste')),
-      h('section', { class: 'card' }, h('h2', null, 'Votre lien d’administration'),
-        h('p', null, 'Ce lien est le seul moyen de modifier la liste : gardez-le précieusement et ne le partagez pas. Il est mémorisé sur cet appareil, dans « Mes listes ». Pour la retrouver ailleurs, collez-le dans « Retrouver une liste » sur la page d’accueil.'),
-        h('div', { class: 'linkbox' },
-          h('input', { readonly: true, value: adminUrl(token), 'aria-label': 'Lien d’administration', onfocus: (e) => e.target.select() }),
-          h('button', { class: 'btn ghost', onclick: () => copy(adminUrl(token)) }, 'Copier')))));
+      h('section', { class: 'card private' }, h('h2', null, '🔒 Lien privé de gestion (pour vous seul)'),
+        h('p', null, 'Ne l’envoyez jamais à vos proches. Gardez-le : c’est le seul moyen de retrouver et modifier la liste sur un autre appareil (« Retrouver une liste » sur l’accueil).'),
+        sendAdminLink(list.title, adminUrl(token)))));
+}
+
+// Lien d'administration ouvert sur un nouvel appareil : on vérifie avant d'afficher la gestion.
+function adminGate(token, list) {
+  app.replaceChildren(h('div', { class: 'wrap center' },
+    h('h1', null, list.title),
+    h('p', null, 'Quelqu’un vous a envoyé ce lien ? Choisissez « Voir la liste ».'),
+    h('div', { class: 'gate' },
+      h('a', { class: 'btn', href: `#/l/${list.share_token}` }, 'Voir la liste et réserver un cadeau'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+        if (!confirm('Confirmez-vous avoir créé cette liste ? La gestion permet de la modifier et de la supprimer, et peut gâcher la surprise.')) return;
+        state.trusted = token; route();
+      } }, 'J’ai créé cette liste : la gérer'))));
 }
 
 function giftForm(token, g) {
