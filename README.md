@@ -12,6 +12,7 @@ Application de listes de cadeaux partageables par lien, utilisable toute l'anné
 - Modification des informations et de la date depuis l'administration.
 - Date limite de réservation indépendante de la date de l'événement.
 - Ajout de cadeaux, quantités, prix, images, liens marchands et bénéficiaires.
+- Surprise totale (activable) : le créateur ne voit aucune réservation, les proches si.
 - Réservations atomiques, mode surprise, annulation sécurisée et clôture.
 - Interface sans dépendance ni étape de build.
 

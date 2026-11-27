@@ -380,11 +380,13 @@ async function visitor(share) {
   const people = [...new Set(gifts.map((g) => g.recipient).filter(Boolean))];
   if (state.filter && !people.includes(state.filter)) state.filter = null;
   const shown = state.filter ? gifts.filter((g) => g.recipient === state.filter) : gifts;
+  // Surprise totale : sur l'appareil du créateur, la liste s'affiche sans aucune réservation.
+  const hidden = list.hide_from_owner && store.get('noel.lists', []).some((l) => l.share === share);
 
   const card = (g) => {
     const remaining = g.quantity_wanted - g.reserved;
-    const full = remaining <= 0;
-    return h('article', { class: 'tag' + (full ? ' done' : '') + (g.reservations.some((r) => r.id === state.just) ? ' just' : '') },
+    const full = !hidden && remaining <= 0;
+    return h('article', { class: 'tag' + (full ? ' done' : '') + (!hidden && g.reservations.some((r) => r.id === state.just) ? ' just' : '') },
       pic(g.image_url),
       h('div', { class: 'body' },
         g.recipient ? h('p', { class: 'for' }, 'Pour ', h('b', null, g.recipient)) : null,
@@ -392,15 +394,15 @@ async function visitor(share) {
         g.price != null ? h('p', { class: 'price' }, eur.format(g.price)) : null,
         g.description ? h('p', { class: 'desc' }, g.description) : null,
         g.shop_url ? h('a', { class: 'shop', href: g.shop_url, target: '_blank', rel: 'noopener noreferrer' }, 'Voir sur le site marchand') : null,
-        g.quantity_wanted > 1 ? h('p', { class: 'qty' }, `${g.reserved} sur ${g.quantity_wanted} réservé${plural(g.reserved, '', 's')}`) : null,
-        g.reservations.map((r) => {
+        !hidden && g.quantity_wanted > 1 ? h('p', { class: 'qty' }, `${g.reserved} sur ${g.quantity_wanted} réservé${plural(g.reserved, '', 's')}`) : null,
+        hidden ? null : g.reservations.map((r) => {
           const own = !!mine[r.id];
           if (!own && !r.name) return null;
           return h('p', { class: 'who' },
             h('span', null, 'Réservé par ', h('b', null, own ? 'vous' : r.name), r.quantity > 1 ? ` (×${r.quantity})` : ''),
             own ? h('button', { class: 'btn ghost small danger', onclick: () => cancelMine(share, r.id, mine[r.id]) }, 'Annuler') : null);
         }),
-        !full && list.open
+        !hidden && !full && list.open
           ? h('div', { class: 'act' }, h('button', { class: 'btn', onclick: () => reserve(share, g, remaining) }, 'Réserver'))
           : null),
       full ? h('div', { class: 'stamp', 'aria-hidden': 'true' }, 'Réservé') : null);
@@ -412,9 +414,10 @@ async function visitor(share) {
       h('h1', null, list.title),
       list.welcome_message ? h('p', { class: 'welcome' }, list.welcome_message) : null,
       list.event_date ? h('p', { class: 'event-date' }, '📅 ' + new Date(list.event_date + 'T12:00:00').toLocaleDateString('fr-FR', { dateStyle: 'long' })) : null,
-      h('p', null, 'Choisissez un cadeau et cliquez sur « Réserver » : seuls votre prénom et votre nom sont demandés.'),
-      progress(done, wanted))),
+      hidden ? null : h('p', null, 'Choisissez un cadeau et cliquez sur « Réserver » : seuls votre prénom et votre nom sont demandés.'),
+      hidden ? null : progress(done, wanted))),
     h('main', { class: 'wrap' },
+      hidden ? h('p', { class: 'notice' }, 'Surprise totale : c’est votre liste, les réservations vous sont cachées. Vos proches les voient avec le lien que vous leur envoyez.') : null,
       !list.open ? h('p', { class: 'notice' },
         list.closed ? 'Cette liste est clôturée : les réservations sont fermées.' : 'La date limite est passée : les réservations sont fermées.') : null,
       people.length > 1 ? h('div', { class: 'filters', role: 'group', 'aria-label': 'Filtrer par personne' },
@@ -521,7 +524,7 @@ async function admin(token) {
       list.welcome_message ? h('p', { class: 'welcome' }, list.welcome_message) : null,
       list.event_date ? h('p', { class: 'event-date' }, '📅 ' + new Date(list.event_date + 'T12:00:00').toLocaleDateString('fr-FR', { dateStyle: 'long' })) : null,
       h('p', null, list.status === 'closed' ? 'Liste clôturée : plus aucune réservation possible.' : 'Gérez vos cadeaux et partagez le lien avec vos proches.'),
-      progress(summary.units_reserved, summary.units_wanted))),
+      list.hide_from_owner ? null : progress(summary.units_reserved, summary.units_wanted))),
     h('main', { class: 'wrap admin' },
       h('div', { class: 'notice' }, h('b', null, 'Important : '), 'copiez votre lien privé de gestion, en bas de cette page, et gardez-le. Il est seul à permettre de retrouver et modifier cette liste.'),
       h('section', { class: 'card' }, h('h2', null, 'Partager la liste'),
@@ -537,7 +540,9 @@ async function admin(token) {
       h('section', { class: 'card' }, h('h2', null, 'Vos cadeaux'),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => giftForm(token, null) }, 'Ajouter un cadeau')),
         gifts.length ? gifts.map(giftRow) : h('p', null, 'Votre liste est vide. Ajoutez un premier cadeau pour commencer.'),
-        !data.revealed
+        list.hide_from_owner
+          ? h('p', { class: 'notice' }, 'Surprise totale : vous ne voyez aucune réservation.')
+          : !data.revealed
           ? h('p', { class: 'notice' }, 'Mode surprise : ', summary.units_reserved, ' réservation', plural(summary.units_reserved, '', 's'),
               ' sur ', summary.units_wanted, '. Les détails restent cachés. ',
               h('button', { class: 'btn ghost small', onclick: () => {
@@ -549,6 +554,11 @@ async function admin(token) {
       h('section', { class: 'card' }, h('h2', null, 'Réglages'),
         opt('Mode surprise', 'Vous ne voyez pas le détail des réservations, et les visiteurs ne voient pas qui a réservé.', list.surprise_mode, (v) => patch({ surprise_mode: v })),
         opt('Afficher les noms aux visiteurs', 'Les visiteurs voient qui a réservé quoi. Indisponible tant que le mode surprise est activé.', list.show_reserver_names, (v) => patch({ show_reserver_names: v }), list.surprise_mode),
+        opt('Surprise totale', 'Vous ne voyez pas quels cadeaux sont réservés, ni leur nombre. Vos proches les voient avec le lien de partage.', list.hide_from_owner, (v) => {
+          if (!v && !confirm('Vous verrez quels cadeaux sont réservés. Désactiver la surprise totale ?')) return route();
+          state.reveal = false;
+          patch({ hide_from_owner: v });
+        }),
         opt('Clôturer la liste', 'Plus aucune réservation n’est possible. Décochez pour rouvrir.', list.status === 'closed', (v) => patch({ status: v ? 'closed' : 'open' })),
         h('label', { class: 'fld' }, h('span', null, 'Date limite de réservation (facultative)'),
           h('input', { type: 'date', value: list.deadline || '', onchange: (e) => patch({ deadline: e.target.value }) })),

@@ -392,6 +392,7 @@ async function publicList(env, share) {
       open: l.status === 'open' && !(l.deadline && l.deadline < today()),
       closed: l.status !== 'open',
       deadline: l.deadline,
+      hide_from_owner: !!l.hide_from_owner,
     },
     gifts,
   });
@@ -473,6 +474,9 @@ async function adminList(request, env) {
 
 async function adminView(env, l, reveal) {
   const all = await loadGifts(env, l.id);
+  // Surprise totale : ni détail ni compteur ne quitte le serveur, même avec « reveal ».
+  const hidden = !!l.hide_from_owner;
+  if (hidden) reveal = false;
   const gifts = all.map((g) => ({
     ...giftBase(g),
     // Sans « reveal », aucun détail de réservation ne quitte le serveur : la surprise est préservée.
@@ -494,12 +498,13 @@ async function adminView(env, l, reveal) {
       status: l.status,
       surprise_mode: !!l.surprise_mode,
       show_reserver_names: !!l.show_reserver_names,
+      hide_from_owner: hidden,
       deadline: l.deadline,
       share_token: l.share_token,
     },
     summary: {
       units_wanted: all.reduce((n, g) => n + g.quantity_wanted, 0),
-      units_reserved: all.reduce((n, g) => n + Math.min(g.reserved, g.quantity_wanted), 0),
+      units_reserved: hidden ? null : all.reduce((n, g) => n + Math.min(g.reserved, g.quantity_wanted), 0),
     },
     revealed: reveal,
     gifts,
@@ -529,6 +534,7 @@ async function patchList(request, env, l) {
   }
   if ('surprise_mode' in b) add('surprise_mode', b.surprise_mode ? 1 : 0);
   if ('show_reserver_names' in b) add('show_reserver_names', b.show_reserver_names ? 1 : 0);
+  if ('hide_from_owner' in b) add('hide_from_owner', b.hide_from_owner ? 1 : 0);
   if ('status' in b) {
     if (b.status !== 'open' && b.status !== 'closed') return fail(400, 'Statut invalide.');
     add('status', b.status);
@@ -592,7 +598,8 @@ async function saveGift(request, env, l, giftId) {
   )
     .bind(giftId)
     .first();
-  if (booked && booked.n > f.quantity_wanted)
+  // En surprise totale, ce refus trahirait une réservation : on laisse passer.
+  if (!l.hide_from_owner && booked && booked.n > f.quantity_wanted)
     return fail(409, 'Des exemplaires sont déjà réservés : la quantité ne peut pas passer en dessous.');
   const old = await env.DB.prepare('SELECT image_url FROM gifts WHERE id = ?1 AND list_id = ?2').bind(giftId, l.id).first();
   const r = await env.DB.prepare(
@@ -621,7 +628,7 @@ async function deleteGift(env, l, giftId) {
 
 async function adminCancel(env, l, reservationId, reveal) {
   // Annuler la réservation d'un autre suppose d'avoir levé le mode surprise.
-  if (!reveal) return fail(403, 'Affichez d’abord les réservations pour pouvoir en annuler une.');
+  if (!reveal || l.hide_from_owner) return fail(403, 'Affichez d’abord les réservations pour pouvoir en annuler une.');
   const r = await env.DB.prepare(
     `UPDATE reservations SET cancelled_at = ?1, first_name = '', last_name = ''
      WHERE id = ?2 AND cancelled_at IS NULL

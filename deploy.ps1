@@ -59,6 +59,8 @@ Run "npx wrangler d1 execute donetalist --remote --file=schema.sql" -Strict | Ou
 
 # 4b. Colonne du message d'accueil sur une base existante (echoue sans danger si deja presente)
 Run "npx wrangler d1 execute donetalist --remote --file=migrations/003_welcome_message.sql" | Out-Null
+# 4c. Colonne de la surprise totale (meme principe)
+Run "npx wrangler d1 execute donetalist --remote --file=migrations/004_hide_from_owner.sql" | Out-Null
 
 # 5. Deploiement
 $res = Run "npx wrangler deploy" -Strict

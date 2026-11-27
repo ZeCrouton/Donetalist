@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS lists (
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   surprise_mode INTEGER NOT NULL DEFAULT 1,
   show_reserver_names INTEGER NOT NULL DEFAULT 0,
+  hide_from_owner INTEGER NOT NULL DEFAULT 0,
   deadline TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
